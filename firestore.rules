@@ -1,0 +1,427 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny everything not explicitly matched
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(emailId) {
+      return emailId is string
+        && emailId.size() >= 5
+        && emailId.size() <= 200
+        && emailId.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'gpreeti111989@gmail.com';
+    }
+
+    function isInvitedAdminEmail() {
+      return isVerified()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/admin_emails/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/admin_emails/$(request.auth.token.email.lower())).data.canAccessAdminPanel == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || isInvitedAdminEmail()
+        || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'displayName',
+          'role',
+          'isUnlimited',
+          'tokenLimit',
+          'tokensUsed',
+          'trialDays',
+          'trialStartedAt',
+          'trialEndsAt',
+          'lovedAppBonusClaimed',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'role',
+          'isUnlimited',
+          'tokenLimit',
+          'tokensUsed',
+          'trialDays',
+          'trialStartedAt',
+          'trialEndsAt',
+          'lovedAppBonusClaimed',
+          'loveFeedback',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'user']
+        && data.isUnlimited is bool
+        && data.tokenLimit is number && data.tokenLimit >= 0 && data.tokenLimit <= 100000000
+        && data.tokensUsed is number && data.tokensUsed >= 0 && data.tokensUsed <= 100000000
+        && data.trialDays is number && data.trialDays >= 0 && data.trialDays <= 36500
+        && data.trialStartedAt is timestamp
+        && data.trialEndsAt is timestamp
+        && data.lovedAppBonusClaimed is bool
+        && (!('loveFeedback' in data) || (data.loveFeedback is string && data.loveFeedback.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminEmailGrant(data) {
+      return data.keys().hasAll([
+          'email',
+          'canAccessAdminPanel',
+          'canEditGemini',
+          'canManageUsers',
+          'infiniteTokens',
+          'addedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email',
+          'canAccessAdminPanel',
+          'canEditGemini',
+          'canManageUsers',
+          'infiniteTokens',
+          'note',
+          'addedBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 200
+        && data.canAccessAdminPanel is bool
+        && data.canEditGemini is bool
+        && data.canManageUsers is bool
+        && data.infiniteTokens is bool
+        && (!('note' in data) || (data.note is string && data.note.size() <= 200))
+        && data.addedBy is string && data.addedBy.size() >= 3 && data.addedBy.size() <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll([
+          'appName',
+          'welcomeHeadline',
+          'welcomeSubtitle',
+          'footerText',
+          'activeModel',
+          'thinkingLevel',
+          'geminiSystemInstruction',
+          'geminiWritingGuidelines',
+          'defaultTrialTokens',
+          'defaultTrialDays',
+          'loveBonusTokens',
+          'enableWebSearch',
+          'enableIdeaStudio',
+          'enableProblemSolver',
+          'enableInteractivePreview',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'appName',
+          'welcomeHeadline',
+          'welcomeSubtitle',
+          'footerText',
+          'announcement',
+          'defaultTheme',
+          'activeModel',
+          'thinkingLevel',
+          'responseStyle',
+          'geminiSystemInstruction',
+          'geminiWritingGuidelines',
+          'customKnowledge',
+          'defaultTrialTokens',
+          'defaultTrialDays',
+          'loveBonusTokens',
+          'enableWebSearch',
+          'enableIdeaStudio',
+          'enableProblemSolver',
+          'enableInteractivePreview',
+          'enableQuickStarters',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 60
+        && data.welcomeHeadline is string && data.welcomeHeadline.size() >= 1 && data.welcomeHeadline.size() <= 200
+        && data.welcomeSubtitle is string && data.welcomeSubtitle.size() <= 400
+        && data.footerText is string && data.footerText.size() >= 1 && data.footerText.size() <= 100
+        && (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 240))
+        && (!('defaultTheme' in data) || data.defaultTheme in ['dark', 'light'])
+        && data.activeModel in ['gemini-4-hydrogen', 'gemini-3.5-flash-lite']
+        && data.thinkingLevel in ['LOW', 'MEDIUM', 'HIGH', 'XHIGH']
+        && (!('responseStyle' in data) || data.responseStyle in ['balanced', 'concise', 'detailed', 'creative'])
+        && data.geminiSystemInstruction is string && data.geminiSystemInstruction.size() <= 4000
+        && data.geminiWritingGuidelines is string && data.geminiWritingGuidelines.size() <= 4000
+        && (!('customKnowledge' in data) || (data.customKnowledge is string && data.customKnowledge.size() <= 4000))
+        && data.defaultTrialTokens is number && data.defaultTrialTokens >= 0 && data.defaultTrialTokens <= 1000000
+        && data.defaultTrialDays is number && data.defaultTrialDays >= 1 && data.defaultTrialDays <= 3650
+        && data.loveBonusTokens is number && data.loveBonusTokens >= 0 && data.loveBonusTokens <= 1000000
+        && data.enableWebSearch is bool
+        && data.enableIdeaStudio is bool
+        && data.enableProblemSolver is bool
+        && data.enableInteractivePreview is bool
+        && (!('enableQuickStarters' in data) || data.enableQuickStarters is bool)
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() <= 200;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'mode', 'tokensSpent', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'mode', 'tokensSpent', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.mode in ['chat', 'studio', 'solver', 'preview']
+        && data.tokensSpent is number && data.tokensSpent >= 0 && data.tokensSpent <= 10000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'role', 'content', 'tokensUsed', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'role', 'content', 'previewHtml', 'sources', 'tokensUsed', 'createdAt'])
+        && isValidId(data.id)
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.role in ['user', 'assistant']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 20000
+        && (!('previewHtml' in data) || (data.previewHtml is string && data.previewHtml.size() <= 120000))
+        && (!('sources' in data) || (data.sources is list && data.sources.size() <= 20))
+        && data.tokensUsed is number && data.tokensUsed >= 0 && data.tokensUsed <= 100000
+        && data.createdAt is timestamp;
+    }
+
+    function configuredTrialTokens() {
+      return exists(/databases/$(database)/documents/app_config/global)
+        ? get(/databases/$(database)/documents/app_config/global).data.defaultTrialTokens
+        : 1000;
+    }
+
+    function configuredTrialDays() {
+      return exists(/databases/$(database)/documents/app_config/global)
+        ? get(/databases/$(database)/documents/app_config/global).data.defaultTrialDays
+        : 200;
+    }
+
+    function configuredLoveBonus() {
+      return exists(/databases/$(database)/documents/app_config/global)
+        ? get(/databases/$(database)/documents/app_config/global).data.loveBonusTokens
+        : 10000;
+    }
+
+    // --- Connection Check Document ---
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // --- Admin Marker Collection ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && (isBootstrappedAdmin() || isInvitedAdminEmail())
+        && isOwner(userId)
+        && isValidAdminMarker(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    // --- Gmail Admin Invites / Permissions Collection ---
+    match /admin_emails/{emailId} {
+      allow get: if isValidEmailId(emailId)
+        && (isAdmin() || (isVerified() && request.auth.token.email is string && request.auth.token.email.lower() == emailId));
+      allow list: if isAdmin();
+      allow create: if isValidEmailId(emailId)
+        && isAdmin()
+        && isValidAdminEmailGrant(incoming())
+        && incoming().email.lower() == emailId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidEmailId(emailId)
+        && isAdmin()
+        && isValidAdminEmailGrant(incoming())
+        && incoming().email.lower() == emailId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidEmailId(emailId)
+        && isAdmin()
+        && emailId != 'gpreeti111989@gmail.com';
+    }
+
+    // --- Global App Configuration (Admin-Writable Only, Read by All Verified Users) ---
+    match /app_config/{configId} {
+      allow get: if isValidId(configId) && configId == 'global' && isVerified();
+      allow list: if false;
+      allow create, update: if isValidId(configId)
+        && configId == 'global'
+        && isAdmin()
+        && isValidAppConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // --- Users Collection (PII & Quotas Strictly Isolated) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && ((isOwner(userId) && isVerified()) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().tokensUsed == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().trialStartedAt == request.time
+        && (
+          (isAdmin() && incoming().role == 'admin')
+          || (
+            incoming().role == 'user'
+            && incoming().isUnlimited == false
+            && incoming().tokenLimit == configuredTrialTokens()
+            && incoming().trialDays == configuredTrialDays()
+            && incoming().lovedAppBonusClaimed == false
+          )
+        );
+
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().trialStartedAt == existing().trialStartedAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId) && (
+              // Action 1: Record token consumption (non-decreasing, bounded)
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly(['tokensUsed', 'updatedAt'])
+                && incoming().tokensUsed >= existing().tokensUsed
+                && incoming().tokensUsed <= existing().tokensUsed + 500
+                && (existing().isUnlimited == true || incoming().tokensUsed <= existing().tokenLimit)
+              )
+              // Action 2: Claim one-time bonus tokens for loving the app
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['lovedAppBonusClaimed', 'loveFeedback', 'tokenLimit', 'updatedAt'])
+                && existing().lovedAppBonusClaimed == false
+                && incoming().lovedAppBonusClaimed == true
+                && incoming().tokenLimit == existing().tokenLimit + configuredLoveBonus()
+              )
+              // Action 3: Update display name
+              || (
+                incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // --- User-Owned Conversations ---
+      match /conversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && ((isOwner(userId) && isVerified()) || isAdmin());
+        allow list: if isSignedIn() && isVerified() && (isOwner(userId) || isAdmin()) && resource.data.ownerId == userId;
+
+        allow create: if isValidId(userId)
+          && isValidId(conversationId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidConversation(incoming())
+          && incoming().id == conversationId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidId(conversationId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidConversation(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().mode == existing().mode
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'tokensSpent', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(conversationId) && isVerified() && (isOwner(userId) || isAdmin());
+
+        // --- Messages Subcollection (Master Gate checks parent conversation) ---
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && ((isOwner(userId) && isVerified()) || isAdmin());
+          allow list: if isSignedIn() && isVerified() && (isOwner(userId) || isAdmin()) && resource.data.ownerId == userId;
+
+          allow create: if isValidId(userId)
+            && isValidId(conversationId)
+            && isValidId(messageId)
+            && isVerified()
+            && isOwner(userId)
+            && exists(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId))
+            && isValidChatMessage(incoming())
+            && incoming().id == messageId
+            && incoming().ownerId == request.auth.uid
+            && incoming().createdAt == request.time;
+
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(conversationId) && isValidId(messageId) && isVerified() && (isOwner(userId) || isAdmin());
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,181 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile storing token quota, 200-day trial window, bonus claim status, and role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "user"] },
+        "isUnlimited": { "type": "boolean" },
+        "tokenLimit": { "type": "number" },
+        "tokensUsed": { "type": "number" },
+        "trialDays": { "type": "number" },
+        "trialStartedAt": { "type": "string", "format": "date-time" },
+        "trialEndsAt": { "type": "string", "format": "date-time" },
+        "lovedAppBonusClaimed": { "type": "boolean" },
+        "loveFeedback": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "role",
+        "isUnlimited",
+        "tokenLimit",
+        "tokensUsed",
+        "trialDays",
+        "trialStartedAt",
+        "trialEndsAt",
+        "lovedAppBonusClaimed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Explicit admin marker document used for RBAC checks.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "AdminEmailGrant": {
+      "title": "AdminEmailGrant",
+      "description": "Gmail or email address granted admin panel access and extra privileges.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 200 },
+        "canAccessAdminPanel": { "type": "boolean" },
+        "canEditGemini": { "type": "boolean" },
+        "canManageUsers": { "type": "boolean" },
+        "infiniteTokens": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 200 },
+        "addedBy": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "email",
+        "canAccessAdminPanel",
+        "canEditGemini",
+        "canManageUsers",
+        "infiniteTokens",
+        "addedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global application branding, Gemini API writing instructions, trial defaults, and feature toggles controlled by Admin.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "welcomeHeadline": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "welcomeSubtitle": { "type": "string", "maxLength": 400 },
+        "footerText": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "announcement": { "type": "string", "maxLength": 240 },
+        "defaultTheme": { "type": "string", "enum": ["dark", "light"] },
+        "activeModel": { "type": "string", "enum": ["gemini-4-hydrogen", "gemini-3.5-flash-lite"] },
+        "thinkingLevel": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "XHIGH"] },
+        "responseStyle": { "type": "string", "enum": ["balanced", "concise", "detailed", "creative"] },
+        "geminiSystemInstruction": { "type": "string", "maxLength": 4000 },
+        "geminiWritingGuidelines": { "type": "string", "maxLength": 4000 },
+        "customKnowledge": { "type": "string", "maxLength": 4000 },
+        "defaultTrialTokens": { "type": "number" },
+        "defaultTrialDays": { "type": "number" },
+        "loveBonusTokens": { "type": "number" },
+        "enableWebSearch": { "type": "boolean" },
+        "enableIdeaStudio": { "type": "boolean" },
+        "enableProblemSolver": { "type": "boolean" },
+        "enableInteractivePreview": { "type": "boolean" },
+        "enableQuickStarters": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 200 }
+      },
+      "required": [
+        "appName",
+        "welcomeHeadline",
+        "welcomeSubtitle",
+        "footerText",
+        "activeModel",
+        "thinkingLevel",
+        "geminiSystemInstruction",
+        "geminiWritingGuidelines",
+        "defaultTrialTokens",
+        "defaultTrialDays",
+        "loveBonusTokens",
+        "enableWebSearch",
+        "enableIdeaStudio",
+        "enableProblemSolver",
+        "enableInteractivePreview",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "User-owned AI chat or studio session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "mode": { "type": "string", "enum": ["chat", "studio", "solver", "preview"] },
+        "tokensSpent": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "mode", "tokensSpent", "createdAt", "updatedAt"]
+    },
+    "ChatMessageItem": {
+      "title": "ChatMessageItem",
+      "description": "Single message inside a user-owned conversation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "previewHtml": { "type": "string", "maxLength": 120000 },
+        "tokensUsed": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "role", "content", "tokensUsed", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles, token quotas, and 200-day trial metadata."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin role marker documents."
+    },
+    "/admin_emails/{emailId}": {
+      "schema": { "$ref": "#/entities/AdminEmailGrant" },
+      "description": "Gmail/email accounts granted admin panel access by the primary admin."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global application configuration editable only by Admins and synced across all user emails."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User-owned chat sessions."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessageItem" },
+      "description": "Individual messages in a user's conversation."
+    }
+  }
+}

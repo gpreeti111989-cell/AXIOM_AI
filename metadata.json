@@ -1,0 +1,6 @@
+{
+  "name": "AuraChat AI",
+  "description": "Vibrant Gemini-inspired Chat AI, Idea Studio, Problem Solver, and Interactive Preview workspace made by Aniket.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
